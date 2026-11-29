@@ -12,6 +12,7 @@ import java.util.List;
 public interface GestoPagoProductoMapper {
 
     @Mapping(target = "imagenUrl", ignore = true)
+    @Mapping(target = "solicitudes", ignore = true)
     ProductoResponse toResponse(CatProducto producto);
 
     List<ProductoResponse> toResponseList(List<CatProducto> productos);

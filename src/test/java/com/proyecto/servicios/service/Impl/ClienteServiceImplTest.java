@@ -172,6 +172,31 @@ class ClienteServiceImplTest {
     }
 
     @Test
+    void consultarCorreoDisponible_correoNuevo() {
+        var response = service.consultarCorreoDisponible("nuevo@correo.com");
+
+        assertTrue(response.isDisponible());
+        assertEquals(ClienteServiceImpl.MENSAJE_CORREO_DISPONIBLE, response.getMensaje());
+    }
+
+    @Test
+    void consultarCorreoDisponible_correoDeOtroCliente() {
+        when(clienteRepository.existsByCorreo("usado@correo.com")).thenReturn(true);
+
+        var response = service.consultarCorreoDisponible("usado@correo.com");
+
+        assertFalse(response.isDisponible());
+        assertEquals(ClienteServiceImpl.MENSAJE_CORREO_REGISTRADO, response.getMensaje());
+    }
+
+    @Test
+    void consultarCorreoDisponible_correoDeUnUsuario() {
+        when(usuarioRepository.existsByCorreo("ejecutivo@correo.com")).thenReturn(true);
+
+        assertFalse(service.consultarCorreoDisponible("ejecutivo@correo.com").isDisponible());
+    }
+
+    @Test
     void registrarCliente_correoDuplicadoEnUsuarios() {
         when(usuarioRepository.existsByCorreo(request.getCorreo())).thenReturn(true);
 

@@ -16,6 +16,7 @@ import com.proyecto.servicios.model.onboarding.ActualizaClienteRequest;
 import com.proyecto.servicios.model.onboarding.ClienteDetalleResponse;
 import com.proyecto.servicios.model.onboarding.ClienteFiltro;
 import com.proyecto.servicios.model.onboarding.ClienteRequest;
+import com.proyecto.servicios.model.onboarding.CorreoDisponibleResponse;
 import com.proyecto.servicios.model.onboarding.ClientesResponse;
 import com.proyecto.servicios.model.onboarding.RegistroClienteResponse;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
@@ -68,6 +69,8 @@ public class ClienteServiceImpl implements ClienteService {
     static final int CODIGO_EXITO = 0;
     static final String MENSAJE_EXITO = "Exito";
     static final String MENSAJE_REGISTRO = "Cliente registrado correctamente";
+    static final String MENSAJE_CORREO_DISPONIBLE = "El correo electronico esta disponible";
+    static final String MENSAJE_CORREO_REGISTRADO = "Ese correo electronico ya esta registrado";
     static final String MENSAJE_ACTUALIZACION = "Cliente actualizado correctamente";
     static final String MENSAJE_BAJA = "Cliente dado de baja correctamente; sus cuentas y su usuario quedaron inactivos";
     static final String MENSAJE_REACTIVACION = "Cliente reactivado correctamente junto con su usuario; "
@@ -137,6 +140,21 @@ public class ClienteServiceImpl implements ClienteService {
         return response;
     }
 
+    @Override
+    public CorreoDisponibleResponse consultarCorreoDisponible(String correo) {
+        boolean disponible = !correoRegistrado(correo);
+        CorreoDisponibleResponse response = new CorreoDisponibleResponse();
+        response.setCodigo(CODIGO_EXITO);
+        response.setMensaje(disponible ? MENSAJE_CORREO_DISPONIBLE : MENSAJE_CORREO_REGISTRADO);
+        response.setDisponible(disponible);
+        return response;
+    }
+
+    /** El correo es el usuario de acceso: no puede repetirse ni entre clientes ni entre usuarios. */
+    private boolean correoRegistrado(String correo) {
+        return clienteRepository.existsByCorreo(correo) || usuarioRepository.existsByCorreo(correo);
+    }
+
     private void validarDatosUnicos(ClienteRequest request) {
         if (clienteRepository.existsByCurp(request.getCurp())) {
             throw new CurpDuplicadaException();
@@ -144,7 +162,7 @@ public class ClienteServiceImpl implements ClienteService {
         if (clienteRepository.existsByRfc(request.getRfc())) {
             throw new RfcDuplicadoException();
         }
-        if (clienteRepository.existsByCorreo(request.getCorreo()) || usuarioRepository.existsByCorreo(request.getCorreo())) {
+        if (correoRegistrado(request.getCorreo())) {
             throw new CorreoDuplicadoException();
         }
     }
