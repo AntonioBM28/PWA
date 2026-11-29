@@ -8,23 +8,23 @@ import com.proyecto.servicios.model.onboarding.DesafioVerificacionResponse;
 import java.util.UUID;
 
 /**
- * Segundo factor por correo. Se valida en el servidor: el frontend nunca conoce el codigo, solo el
- * usuario que recibe el correo.
+ * Segundo factor del inicio de sesion con Google Authenticator. Despues de la contrasena se crea un
+ * desafio; la app envia el codigo de 6 digitos junto con su id.
  */
 public interface VerificacionCodigoService {
 
-    /** Genera un codigo, guarda su hash y lo envia al correo del usuario. */
-    DesafioVerificacionResponse crearYEnviar(Usuario usuario, Plataforma plataforma, String dispositivo,
+    /**
+     * Crea el desafio del inicio de sesion. Si el usuario aun no vincula Google Authenticator, la
+     * respuesta incluye el codigo QR y la clave para hacerlo.
+     */
+    DesafioVerificacionResponse crearDesafio(Usuario usuario, Plataforma plataforma, String dispositivo,
                                              boolean cerrarSesionAnterior);
 
     /**
-     * Comprueba el codigo y lo marca como usado (un solo uso).
+     * Comprueba el codigo de Google Authenticator y marca el desafio como usado (un solo uso).
      *
      * @throws com.proyecto.servicios.exception.CodigoVerificacionException si es incorrecto, expiro,
      *                                                                       ya se uso o supero los intentos
      */
     CodigoVerificacion validar(UUID desafioId, String codigo);
-
-    /** Genera y envia un codigo nuevo para el mismo desafio. */
-    DesafioVerificacionResponse reenviar(UUID desafioId);
 }

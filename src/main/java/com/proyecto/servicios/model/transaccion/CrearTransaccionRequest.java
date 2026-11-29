@@ -10,18 +10,18 @@ import lombok.ToString;
 
 import java.util.UUID;
 
-/** Ejecuta una compra autorizada con el token dinamico de POST /transacciones/autorizacion. */
+/** Ejecuta una compra autorizada (POST /transacciones/autorizacion) con el codigo de Google Authenticator. */
 @Getter
 @Setter
-@ToString(exclude = "tokenDinamico")
+@ToString(exclude = "codigoAutenticador")
 public class CrearTransaccionRequest extends DatosCompra {
 
     @Schema(description = "autorizacionId devuelto por POST /transacciones/autorizacion")
     @NotNull(message = "La autorizacion es obligatoria; primero confirma la operacion con tu NIP")
     private UUID autorizacionId;
 
-    @Schema(description = "Token dinamico de 8 digitos", example = "48213907")
-    @NotBlank(message = "El token dinamico es obligatorio")
-    @Pattern(regexp = "^[0-9]{8}$", message = "El token dinamico debe tener 8 digitos")
-    private String tokenDinamico;
+    @Schema(description = "Codigo de 6 digitos de Google Authenticator", example = "123456")
+    @NotBlank(message = "Escribe el codigo de Google Authenticator")
+    @Pattern(regexp = "^[0-9]{6}$", message = "El codigo de Google Authenticator tiene 6 digitos")
+    private String codigoAutenticador;
 }

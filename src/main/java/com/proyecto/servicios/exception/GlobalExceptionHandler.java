@@ -94,11 +94,6 @@ public class GlobalExceptionHandler {
         return error(ex.getMessage(), ex.getHttpStatus());
     }
 
-    @ExceptionHandler(GestoPagoIntegrationException.class)
-    public ResponseEntity<GenericResponse> handleGestoPago(GestoPagoIntegrationException ex) {
-        return error(ex.getMessage(), ex.getHttpStatus());
-    }
-
     @ExceptionHandler(CatalogoProductosException.class)
     public ResponseEntity<GenericResponse> handleCatalogo(CatalogoProductosException ex) {
         return error(ex.getMessage(), HttpStatus.SERVICE_UNAVAILABLE);

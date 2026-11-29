@@ -1,14 +1,15 @@
 package com.proyecto.servicios.service;
 
-import java.time.Duration;
-
-/** Envio de correos al usuario. */
+/**
+ * Envio de correos. Hay dos implementaciones segun onboarding.correo.proveedor: smtp (Gmail, en
+ * desarrollo) y brevo (API HTTPS, en Render, donde el SMTP esta bloqueado).
+ */
 public interface NotificadorCorreo {
 
     /**
-     * Envia el codigo de verificacion del inicio de sesion.
+     * Envia un correo con version en texto plano y en HTML.
      *
-     * @throws com.proyecto.servicios.exception.CorreoNoEnviadoException si el servidor de correo falla
+     * @throws com.proyecto.servicios.exception.CorreoNoEnviadoException si el proveedor falla
      */
-    void enviarCodigoVerificacion(String correo, String codigo, Duration vigencia);
+    void enviar(String para, String asunto, String texto, String html);
 }

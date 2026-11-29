@@ -80,7 +80,7 @@ public class LimitePeticionesFilter extends OncePerRequestFilter {
         }
         return switch (request.getServletPath()) {
             // El codigo de verificacion comparte el limite del login: probar codigos es fuerza bruta
-            case RUTA_LOGIN, RutasPublicas.VERIFICAR_CODIGO, RutasPublicas.REENVIAR_CODIGO -> login;
+            case RUTA_LOGIN, RutasPublicas.VERIFICAR_CODIGO -> login;
             case RUTA_REGISTRO -> registro;
             default -> null;
         };

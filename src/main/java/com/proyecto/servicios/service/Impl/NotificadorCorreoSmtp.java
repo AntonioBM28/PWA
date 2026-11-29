@@ -6,6 +6,7 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -13,17 +14,12 @@ import org.springframework.stereotype.Service;
 
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 
-/**
- * Envia los correos por SMTP (Gmail con contrasena de aplicacion). El codigo no se escribe en los
- * logs ni en el asunto, para que no aparezca en vistas previas de notificaciones.
- */
+/** Envia los correos por SMTP (Gmail con contrasena de aplicacion). Es el proveedor por defecto. */
 @Service
+@ConditionalOnProperty(name = "onboarding.correo.proveedor", havingValue = "smtp", matchIfMissing = true)
 @Slf4j
 public class NotificadorCorreoSmtp implements NotificadorCorreo {
-
-    static final String ASUNTO = "Tu codigo de verificacion de PagosApp";
 
     private final JavaMailSender mailSender;
     private final String remitente;
@@ -38,39 +34,24 @@ public class NotificadorCorreoSmtp implements NotificadorCorreo {
     }
 
     @Override
-    public void enviarCodigoVerificacion(String correo, String codigo, Duration vigencia) {
+    public void enviar(String para, String asunto, String texto, String html) {
         try {
             MimeMessage mensaje = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, StandardCharsets.UTF_8.name());
             helper.setFrom(remitente, nombreRemitente);
-            helper.setTo(correo);
-            helper.setSubject(ASUNTO);
-            helper.setText(textoPlano(codigo, vigencia), html(codigo, vigencia));
+            helper.setTo(para);
+            helper.setSubject(asunto);
+            helper.setText(texto, html);
             mailSender.send(mensaje);
         } catch (MessagingException | MailException | UnsupportedEncodingException e) {
             // Sin el detalle: puede incluir el servidor SMTP o el correo del usuario
-            log.error("No se pudo enviar el codigo de verificacion: {}", e.getClass().getSimpleName());
+            Throwable raiz = e;
+            while (raiz.getCause() != null && raiz.getCause() != raiz) {
+                raiz = raiz.getCause();
+            }
+            log.error("No se pudo enviar el correo por SMTP: {} (causa raiz: {})", e.getClass().getSimpleName(),
+                    raiz.getClass().getSimpleName());
             throw new CorreoNoEnviadoException();
         }
-    }
-
-    static String textoPlano(String codigo, Duration vigencia) {
-        return "Tu codigo de verificacion es: " + codigo + "\n\n"
-                + "Vence en " + vigencia.toMinutes() + " minutos y solo puede usarse una vez.\n"
-                + "Si no intentaste iniciar sesion, ignora este correo y cambia tu contrasena.";
-    }
-
-    /** El codigo son solo digitos, asi que no requiere escapar HTML. */
-    static String html(String codigo, Duration vigencia) {
-        return """
-                <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#1b1b1b">
-                  <h2 style="color:#0b5c6b">PagosApp</h2>
-                  <p>Usa este codigo para terminar de iniciar sesion:</p>
-                  <p style="font-size:32px;font-weight:bold;letter-spacing:8px;margin:24px 0">%s</p>
-                  <p>Vence en %d minutos y solo puede usarse una vez.</p>
-                  <p style="color:#666;font-size:13px">Si no intentaste iniciar sesion, ignora este correo
-                  y cambia tu contrasena. Nunca te pediremos este codigo por telefono.</p>
-                </div>
-                """.formatted(codigo, vigencia.toMinutes());
     }
 }

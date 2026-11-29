@@ -1,6 +1,6 @@
 # API de onboarding de clientes
 
-API REST para registrar personas físicas, administrar su domicilio, crear cuentas bancarias y gestionar el acceso mediante JWT. El proyecto también integra la consulta de códigos postales de México y el catálogo de productos de GestoPago.
+API REST para registrar personas físicas, administrar su domicilio, crear cuentas bancarias y gestionar el acceso mediante JWT con Google Authenticator. El proyecto también integra la consulta de códigos postales de México, el catálogo de productos (MongoDB) y las compras de servicios con NIP.
 
 ## Tecnologías
 
@@ -51,13 +51,14 @@ Variables principales:
 | `ONBOARDING_JWT_SECRETO`          | Llave HS256 codificada en Base64, de al menos 256 bits.                                             |
 | `ONBOARDING_EJECUTIVO_CORREO`     | Correo del ejecutivo inicial.                                                                       |
 | `ONBOARDING_EJECUTIVO_PASSWORD`   | Contraseña inicial del ejecutivo; cumple la política de contraseñas.                                |
-| `GESTOPAGO_AUTH_PASSWORD`         | Contraseña de autenticación de GestoPago.                                                           |
-| `GESTOPAGO_API_KEY`               | API key opcional asignada por GestoPago.                                                            |
-| `GESTOPAGO_PAYLOAD_SECRET_KEY`    | Clave AES-256 Base64 asignada por GestoPago; no uses la clave de ejemplo de la documentación.       |
-| `GESTOPAGO_PAYLOAD_IV`            | IV Base64 de 16 bytes asignado por GestoPago.                                                       |
-| `GESTOPAGO_REPLAY_ENCRYPTION_KEY` | Clave local Base64 de 32 bytes para cifrar con AES-GCM el payload que se conserva para `confirmTx`. |
-| `GESTOPAGO_UNIDAD`                | Unidad/sucursal de 3–25 caracteres enviada a GestoPago.                                             |
-| `GESTOPAGO_BEARER_TOKEN`          | Token Bearer opcional del catálogo; si se omite, se usa el token renovado guardado en PostgreSQL.   |
+| `ONBOARDING_AUTENTICADOR_LLAVE`   | Llave AES de 32 bytes en Base64 que cifra los secretos de Google Authenticator. No la cambies una vez en uso. |
+| `ONBOARDING_CORS_ORIGENES`        | Orígenes web permitidos (opcional; por defecto `localhost`).                                        |
+| `SPRING_MAIL_USERNAME`            | Correo remitente de los tickets de compra.                                                          |
+| `CORREO_PROVEEDOR`                | `smtp` (Gmail, por defecto) o `brevo` (API HTTPS; necesario en Render, donde el SMTP está bloqueado). |
+| `SPRING_MAIL_PASSWORD`            | Contraseña de aplicación de Gmail (solo con `smtp`).                                                |
+| `BREVO_API_KEY`                   | Llave de la API de Brevo (solo con `brevo`).                                                        |
+
+El catálogo de productos se lee de MongoDB (`cat_products`) y las imágenes de cada servicio se toman de la URL pública de GestoPago. La API ya no se conecta a GestoPago para descargar el catálogo ni para cobrar: las compras se validan y se registran como rechazadas sin cargo, con su ticket.
 
 El ejecutivo se crea al arrancar si su correo no existe. Su contraseña se almacena con BCrypt. Si el usuario ya existe, el inicializador no cambia su contraseña.
 

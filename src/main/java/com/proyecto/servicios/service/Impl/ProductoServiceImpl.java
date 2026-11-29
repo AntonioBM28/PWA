@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Consulta el catalogo desde MongoDB; la carga desde GestoPago la hace CatalogoProductoService.
+ * Consulta el catalogo de productos guardado en MongoDB (solo lectura; ya no se descarga de GestoPago).
  * Cada producto incluye la URL de la imagen de su servicio, publicada por GestoPago.
  */
 @Service

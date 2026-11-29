@@ -14,10 +14,9 @@ public final class RutasPublicas {
 
     public static final String LOGIN = "/auth/login";
     public static final String VERIFICAR_CODIGO = "/auth/verificar-codigo";
-    public static final String REENVIAR_CODIGO = "/auth/reenviar-codigo";
 
     /** POST publicos: inicio de sesion, registro de clientes y consulta de codigos postales. */
-    static final String[] POST = {LOGIN, VERIFICAR_CODIGO, REENVIAR_CODIGO, "/clientes", "/codigos-postales/consulta"};
+    static final String[] POST = {LOGIN, VERIFICAR_CODIGO, "/clientes", "/codigos-postales/consulta"};
 
     /** Cualquier metodo: documentacion, catalogo publico y salud del servicio. */
     static final String[] TODAS = {"/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/productos",

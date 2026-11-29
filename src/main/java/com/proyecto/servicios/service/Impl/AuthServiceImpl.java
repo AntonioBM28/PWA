@@ -12,7 +12,6 @@ import com.proyecto.servicios.exception.UsuarioNoEncontradoException;
 import com.proyecto.servicios.model.onboarding.DesafioVerificacionResponse;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.onboarding.LoginResponse;
-import com.proyecto.servicios.model.onboarding.ReenviarCodigoRequest;
 import com.proyecto.servicios.model.onboarding.SesionResponse;
 import com.proyecto.servicios.model.onboarding.VerificarCodigoRequest;
 import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
@@ -35,7 +34,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Inicio de sesion en dos pasos (contrasena y codigo por correo) con una sola sesion por usuario.
+ * Inicio de sesion en dos pasos (contrasena y Google Authenticator) con una sola sesion por usuario.
  * <p>
  * El orden de las validaciones evita revelar informacion: primero se comprueba la contrasena y
  * solo despues si el usuario esta activo o si tiene otra sesion abierta, asi solo quien conoce la
@@ -98,9 +97,9 @@ public class AuthServiceImpl implements AuthService {
             log.warn("Inicio de sesion rechazado: usuario inactivo id={}", usuario.getId());
             throw new UsuarioInactivoException();
         }
-        // Se avisa antes de enviar el correo, para no mandar un codigo que no podra usarse
+        // Se avisa antes de pedir el codigo, para no crear un desafio que no podra usarse
         sesionService.validarDisponible(usuario.getId(), request.getDispositivo(), request.isCerrarSesionAnterior());
-        return verificacionService.crearYEnviar(usuario, request.getPlataforma(), request.getDispositivo(),
+        return verificacionService.crearDesafio(usuario, request.getPlataforma(), request.getDispositivo(),
                 request.isCerrarSesionAnterior());
     }
 
@@ -134,12 +133,6 @@ public class AuthServiceImpl implements AuthService {
         return new SesionIniciada(response, desafio.getPlataforma(), token, vigencia);
     }
 
-    @Override
-    public DesafioVerificacionResponse reenviarCodigo(ReenviarCodigoRequest request) {
-        return verificacionService.reenviar(request.getDesafioId());
-    }
-
-    @Override
     public SesionResponse consultarSesion(JwtAuthenticationToken autenticacion) {
         Jwt jwt = autenticacion.getToken();
         SesionResponse response = new SesionResponse();

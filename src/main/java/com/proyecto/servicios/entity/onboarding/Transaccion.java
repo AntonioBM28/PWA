@@ -89,6 +89,10 @@ public class Transaccion {
     @Column(name = "referencia", length = 20, updatable = false)
     private String referencia;
 
+    /** Leyenda del producto del catalogo al momento de comprar (se muestra en el ticket). */
+    @Column(name = "leyenda_producto", length = 5000, updatable = false)
+    private String leyendaProducto;
+
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private OffsetDateTime fechaCreacion;
 

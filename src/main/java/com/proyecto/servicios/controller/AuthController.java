@@ -5,7 +5,6 @@ import com.proyecto.servicios.model.GenericResponse;
 import com.proyecto.servicios.model.onboarding.DesafioVerificacionResponse;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.onboarding.LoginResponse;
-import com.proyecto.servicios.model.onboarding.ReenviarCodigoRequest;
 import com.proyecto.servicios.model.onboarding.SesionResponse;
 import com.proyecto.servicios.model.onboarding.VerificarCodigoRequest;
 import com.proyecto.servicios.security.CookieSesion;
@@ -25,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Inicio de sesion en dos pasos (contrasena y codigo por correo), consulta y cierre de sesion.
+ * Inicio de sesion en dos pasos (contrasena y Google Authenticator), consulta y cierre de sesion.
  */
 @RestController
 public class AuthController {
@@ -39,7 +38,8 @@ public class AuthController {
     }
 
     @Operation(summary = "Iniciar sesion (paso 1 de 2)",
-            description = "Valida correo y contrasena y envia un codigo de 6 digitos al correo. Responde 409 si el "
+            description = "Valida correo y contrasena. Si el usuario aun no vincula Google Authenticator, la respuesta "
+                    + "trae el codigo QR (otpauthUri) y la clave manual. Responde 409 si el "
                     + "usuario ya tiene una sesion abierta en otro dispositivo: repetir con cerrarSesionAnterior=true")
     @SecurityRequirements
     @PostMapping(value = "/auth/login", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -60,16 +60,6 @@ public class AuthController {
             respuesta.header(HttpHeaders.SET_COOKIE, cookieSesion.crear(sesion.token(), sesion.vigencia()).toString());
         }
         return respuesta.body(sesion.respuesta());
-    }
-
-    @Operation(summary = "Reenviar el codigo de verificacion",
-            description = "Envia un codigo nuevo; el anterior deja de servir. Hay que esperar entre envios y el numero "
-                    + "de reenvios es limitado")
-    @SecurityRequirements
-    @PostMapping(value = "/auth/reenviar-codigo", produces = MediaType.APPLICATION_JSON_VALUE,
-            consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<DesafioVerificacionResponse> reenviarCodigo(@Valid @RequestBody ReenviarCodigoRequest request) {
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(authService.reenviarCodigo(request));
     }
 
     @Operation(summary = "Consultar la sesion actual",

@@ -27,7 +27,7 @@ public class CodigoVerificacion {
     private Integer usuarioId;
 
     /** Hash BCrypt del codigo de 6 digitos. Cambia en cada reenvio. */
-    @Column(name = "codigo_hash", nullable = false, length = 60)
+    @Column(name = "codigo_hash", length = 60)
     private String codigoHash;
 
     @Enumerated(EnumType.STRING)
