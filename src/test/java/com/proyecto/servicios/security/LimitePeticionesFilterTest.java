@@ -18,7 +18,19 @@ class LimitePeticionesFilterTest {
     private final LimitePeticionesFilter filtro = new LimitePeticionesFilter(
             new LimitadorPorVentana(2, Duration.ofMinutes(1)),
             new LimitadorPorVentana(1, Duration.ofMinutes(1)),
+            new LimitadorPorVentana(3, Duration.ofMinutes(1)),
             new ObjectMapper());
+
+    @Test
+    void correoDisponible_tieneSuPropioLimite() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            assertEquals(200, ejecutar("POST", "/clientes/correo-disponible", "10.0.0.9").getStatus());
+        }
+
+        assertEquals(429, ejecutar("POST", "/clientes/correo-disponible", "10.0.0.9").getStatus());
+        // No consume el limite del registro
+        assertEquals(200, ejecutar("POST", "/clientes", "10.0.0.9").getStatus());
+    }
 
     @Test
     void login_alSuperarElLimiteRespondeTooManyRequests() throws Exception {

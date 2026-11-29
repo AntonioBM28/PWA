@@ -37,19 +37,27 @@ public class LimitePeticionesFilter extends OncePerRequestFilter {
 
     private final LimitadorPorVentana login;
     private final LimitadorPorVentana registro;
+    /**
+     * La revision del correo se llama mientras el usuario escribe, por eso admite mas peticiones que
+     * el registro, pero tiene limite propio para que no se use para averiguar que correos existen.
+     */
+    private final LimitadorPorVentana correoDisponible;
     private final ObjectMapper objectMapper;
 
     @Autowired
     public LimitePeticionesFilter(@Value("${onboarding.limite.login-por-minuto}") int loginPorMinuto,
                                   @Value("${onboarding.limite.registro-por-minuto}") int registroPorMinuto,
+                                  @Value("${onboarding.limite.correo-disponible-por-minuto:30}") int correoPorMinuto,
                                   ObjectMapper objectMapper) {
         this(new LimitadorPorVentana(loginPorMinuto, MINUTO), new LimitadorPorVentana(registroPorMinuto, MINUTO),
-                objectMapper);
+                new LimitadorPorVentana(correoPorMinuto, MINUTO), objectMapper);
     }
 
-    LimitePeticionesFilter(LimitadorPorVentana login, LimitadorPorVentana registro, ObjectMapper objectMapper) {
+    LimitePeticionesFilter(LimitadorPorVentana login, LimitadorPorVentana registro,
+                           LimitadorPorVentana correoDisponible, ObjectMapper objectMapper) {
         this.login = login;
         this.registro = registro;
+        this.correoDisponible = correoDisponible;
         this.objectMapper = objectMapper;
     }
 
@@ -82,6 +90,7 @@ public class LimitePeticionesFilter extends OncePerRequestFilter {
             // El codigo de verificacion comparte el limite del login: probar codigos es fuerza bruta
             case RUTA_LOGIN, RutasPublicas.VERIFICAR_CODIGO -> login;
             case RUTA_REGISTRO -> registro;
+            case RutasPublicas.CORREO_DISPONIBLE -> correoDisponible;
             default -> null;
         };
     }
@@ -90,5 +99,6 @@ public class LimitePeticionesFilter extends OncePerRequestFilter {
     public void limpiar() {
         login.limpiarVencidas();
         registro.limpiarVencidas();
+        correoDisponible.limpiarVencidas();
     }
 }

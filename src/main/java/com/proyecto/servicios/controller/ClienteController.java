@@ -6,6 +6,8 @@ import com.proyecto.servicios.model.onboarding.ClienteFiltro;
 import com.proyecto.servicios.model.onboarding.ClienteIdRequest;
 import com.proyecto.servicios.model.onboarding.ClienteRequest;
 import com.proyecto.servicios.model.onboarding.ClientesResponse;
+import com.proyecto.servicios.model.onboarding.CorreoDisponibleRequest;
+import com.proyecto.servicios.model.onboarding.CorreoDisponibleResponse;
 import com.proyecto.servicios.model.onboarding.RegistroClienteResponse;
 import com.proyecto.servicios.security.Permisos;
 import com.proyecto.servicios.service.ClienteService;
@@ -40,6 +42,17 @@ public class ClienteController {
     @PostMapping(value = "/clientes", produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<RegistroClienteResponse> registrarCliente(@Valid @RequestBody ClienteRequest request) {
         return new ResponseEntity<>(clienteService.registrarCliente(request), HttpStatus.CREATED);
+    }
+
+    @Operation(summary = "Revisar si un correo esta disponible",
+            description = "Publico. Lo usa el formulario de registro para avisar al momento que el correo ya existe. "
+                    + "Tiene su propio limite de peticiones por IP para que no se use para recorrer correos")
+    @SecurityRequirements
+    @PostMapping(value = "/clientes/correo-disponible", produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<CorreoDisponibleResponse> consultarCorreoDisponible(
+            @Valid @RequestBody CorreoDisponibleRequest request) {
+        return ResponseEntity.ok(clienteService.consultarCorreoDisponible(request.getCorreo()));
     }
 
     @Operation(summary = "Consultar clientes (EJECUTIVO)",

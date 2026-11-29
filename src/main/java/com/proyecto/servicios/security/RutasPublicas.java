@@ -15,8 +15,10 @@ public final class RutasPublicas {
     public static final String LOGIN = "/auth/login";
     public static final String VERIFICAR_CODIGO = "/auth/verificar-codigo";
 
-    /** POST publicos: inicio de sesion, registro de clientes y consulta de codigos postales. */
-    static final String[] POST = {LOGIN, VERIFICAR_CODIGO, "/clientes", "/codigos-postales/consulta"};
+    public static final String CORREO_DISPONIBLE = "/clientes/correo-disponible";
+
+    /** POST publicos: inicio de sesion, registro de clientes (y su revision de correo) y codigos postales. */
+    static final String[] POST = {LOGIN, VERIFICAR_CODIGO, "/clientes", CORREO_DISPONIBLE, "/codigos-postales/consulta"};
 
     /** Cualquier metodo: documentacion, catalogo publico y salud del servicio. */
     static final String[] TODAS = {"/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/productos",
