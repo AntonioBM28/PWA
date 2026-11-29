@@ -1,26 +1,30 @@
-# Etapa 1: Construccion (Builder)
+# ===== Etapa 1: compilacion =====
 FROM eclipse-temurin:17-jdk-alpine AS builder
 WORKDIR /app
 
-# Copiamos los archivos de configuracion de Gradle
-COPY build.gradle settings.gradle gradlew ./
+# Primero solo Gradle y la definicion del proyecto: si no cambian, Docker reutiliza la capa
+# con las dependencias descargadas y las siguientes compilaciones son mas rapidas.
+COPY gradlew settings.gradle build.gradle ./
 COPY gradle ./gradle
-RUN chmod +x ./gradlew
+RUN chmod +x gradlew && ./gradlew --no-daemon dependencies > /dev/null
 
-# Copiamos el codigo fuente
+# Despues el codigo fuente. Las pruebas se corren antes de subir los cambios, no en el despliegue.
 COPY src ./src
+RUN ./gradlew --no-daemon bootJar -x test
 
-# Construimos el proyecto omitiendo las pruebas
-RUN ./gradlew build -x test
-
-# Etapa 2: Ejecucion (Runtime)
+# ===== Etapa 2: ejecucion =====
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 
-# Copiamos el JAR generado desde la etapa 1
+# La aplicacion no corre como root
+RUN addgroup -S app && adduser -S app -G app
 COPY --from=builder /app/build/libs/prueba-1.0.jar app.jar
+USER app
 
+# Render asigna el puerto en la variable PORT (application.properties: server.port=${PORT:8080})
 EXPOSE 8080
 
-# Limite de 300MB de RAM para el plan gratuito de Render
-ENTRYPOINT ["java", "-Xmx300m", "-jar", "app.jar"]
+# Memoria relativa al contenedor (el plan gratuito de Render tiene 512 MB) y ajustes para
+# arrancar mas rapido con poca CPU. Se pueden cambiar con la variable JAVA_OPTS en Render.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1"
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

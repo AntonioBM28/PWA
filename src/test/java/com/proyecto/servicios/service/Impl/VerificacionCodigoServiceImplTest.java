@@ -5,13 +5,9 @@ import com.proyecto.servicios.entity.onboarding.CodigoVerificacion;
 import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.enums.Plataforma;
 import com.proyecto.servicios.exception.CodigoVerificacionException;
-import com.proyecto.servicios.exception.CorreoNoEnviadoException;
-import com.proyecto.servicios.exception.DemasiadosIntentosException;
 import com.proyecto.servicios.model.onboarding.DesafioVerificacionResponse;
 import com.proyecto.servicios.repositorys.onboarding.CodigoVerificacionRepository;
-import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
-import com.proyecto.servicios.security.GeneradorCodigoVerificacion;
-import com.proyecto.servicios.service.NotificadorCorreo;
+import com.proyecto.servicios.service.AutenticadorService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,8 +15,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -32,12 +26,11 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -46,254 +39,125 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class VerificacionCodigoServiceImplTest {
 
-    private static final Instant AHORA = Instant.parse("2026-11-24T18:00:00Z");
-    private static final OffsetDateTime AHORA_ODT = OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC);
-    private static final String CORREO = "maria.garcia@mail.com";
-    private static final ConfiguracionVerificacion CONFIG =
-            new ConfiguracionVerificacion(Duration.ofMinutes(5), 5, 3, Duration.ofSeconds(60));
+    private static final Instant AHORA = Instant.parse("2026-11-28T18:00:00Z");
 
     @Mock
     private CodigoVerificacionRepository codigoRepository;
     @Mock
-    private UsuarioRepository usuarioRepository;
-    @Mock
-    private GeneradorCodigoVerificacion generador;
-    @Mock
-    private NotificadorCorreo notificador;
+    private AutenticadorService autenticadorService;
 
-    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
     private VerificacionCodigoServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = conReloj(AHORA);
-    }
-
-    private VerificacionCodigoServiceImpl conReloj(Instant instante) {
-        return new VerificacionCodigoServiceImpl(codigoRepository, usuarioRepository, generador, notificador,
-                passwordEncoder, CONFIG, Clock.fixed(instante, ZoneOffset.UTC));
-    }
-
-    // ================================================================ crearYEnviar
-
-    @Test
-    void crearYEnviar_guardaSoloElHashYEnviaElCodigo() {
-        when(generador.generar()).thenReturn("123456");
-
-        DesafioVerificacionResponse response = service.crearYEnviar(usuario(), Plataforma.WEB, "disp", true);
-
-        ArgumentCaptor<CodigoVerificacion> guardado = ArgumentCaptor.forClass(CodigoVerificacion.class);
-        verify(codigoRepository).save(guardado.capture());
-        CodigoVerificacion desafio = guardado.getValue();
-        assertNotEquals("123456", desafio.getCodigoHash());
-        assertTrue(passwordEncoder.matches("123456", desafio.getCodigoHash()));
-        assertEquals(Plataforma.WEB, desafio.getPlataforma());
-        assertTrue(desafio.isCerrarSesionAnterior());
-        assertEquals(AHORA_ODT.plusMinutes(5), desafio.getFechaExpiracion());
-        verify(notificador).enviarCodigoVerificacion(CORREO, "123456", Duration.ofMinutes(5));
-
-        assertEquals(desafio.getId(), response.getDesafioId());
-        assertEquals("ma***@mail.com", response.getCorreoEnmascarado());
-        assertEquals(300L, response.getExpiraEnSegundos());
-        assertEquals(60L, response.getReenviarEnSegundos());
-    }
-
-    @Test
-    void crearYEnviar_siElCorreoFalla_propagaElError() {
-        when(generador.generar()).thenReturn("123456");
-        doThrow(new CorreoNoEnviadoException()).when(notificador).enviarCodigoVerificacion(anyString(), anyString(), any());
-
-        CorreoNoEnviadoException ex = assertThrows(CorreoNoEnviadoException.class,
-                () -> service.crearYEnviar(usuario(), Plataforma.MOVIL, null, false));
-
-        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getHttpStatus());
-    }
-
-    // ================================================================ validar
-
-    @Test
-    void validar_codigoCorrecto_loMarcaComoUsado() {
-        CodigoVerificacion desafio = desafio("123456");
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-
-        CodigoVerificacion validado = service.validar(desafio.getId(), "123456");
-
-        assertEquals(AHORA_ODT, validado.getFechaUso());
-    }
-
-    @Test
-    void validar_codigoIncorrecto_cuentaElIntentoEIndicaLosRestantes() {
-        CodigoVerificacion desafio = desafio("123456");
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-
-        CodigoVerificacionException ex = assertThrows(CodigoVerificacionException.class,
-                () -> service.validar(desafio.getId(), "000000"));
-
-        assertEquals(HttpStatus.BAD_REQUEST, ex.getHttpStatus());
-        assertEquals("El codigo es incorrecto. Te quedan 4 intentos", ex.getMessage());
-        assertEquals(1, desafio.getIntentosFallidos());
-    }
-
-    @Test
-    void validar_ultimoIntentoFallido_bloqueaElDesafio() {
-        CodigoVerificacion desafio = desafio("123456");
-        desafio.setIntentosFallidos((short) 4);
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-
-        CodigoVerificacionException ex = assertThrows(CodigoVerificacionException.class,
-                () -> service.validar(desafio.getId(), "000000"));
-
-        assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getHttpStatus());
-        assertEquals(VerificacionCodigoServiceImpl.MENSAJE_SIN_INTENTOS, ex.getMessage());
-    }
-
-    @Test
-    void validar_sinIntentos_rechazaAunElCodigoCorrecto() {
-        CodigoVerificacion desafio = desafio("123456");
-        desafio.setIntentosFallidos((short) 5);
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-
-        CodigoVerificacionException ex = assertThrows(CodigoVerificacionException.class,
-                () -> service.validar(desafio.getId(), "123456"));
-
-        assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getHttpStatus());
-    }
-
-    @Test
-    void validar_codigoYaUsado_noSePuedeReutilizar() {
-        CodigoVerificacion desafio = desafio("123456");
-        desafio.setFechaUso(AHORA_ODT.minusMinutes(1));
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-
-        CodigoVerificacionException ex = assertThrows(CodigoVerificacionException.class,
-                () -> service.validar(desafio.getId(), "123456"));
-
-        assertEquals("Este codigo ya se utilizo; inicia sesion de nuevo", ex.getMessage());
-    }
-
-    @Test
-    void validar_codigoExpirado_esRechazado() {
-        CodigoVerificacion desafio = desafio("123456");
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-
-        CodigoVerificacionException ex = assertThrows(CodigoVerificacionException.class,
-                () -> conReloj(AHORA.plus(Duration.ofMinutes(6))).validar(desafio.getId(), "123456"));
-
-        assertEquals("El codigo expiro; solicita uno nuevo", ex.getMessage());
-    }
-
-    @Test
-    void validar_desafioInexistente_esRechazado() {
-        UUID id = UUID.randomUUID();
-        when(codigoRepository.bloquear(id)).thenReturn(Optional.empty());
-
-        CodigoVerificacionException ex = assertThrows(CodigoVerificacionException.class,
-                () -> service.validar(id, "123456"));
-
-        assertEquals(VerificacionCodigoServiceImpl.MENSAJE_NO_VALIDO, ex.getMessage());
-    }
-
-    // ================================================================ reenviar
-
-    @Test
-    void reenviar_antesDeLaEspera_indicaCuantoFalta() {
-        CodigoVerificacion desafio = desafio("123456");
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-
-        DemasiadosIntentosException ex = assertThrows(DemasiadosIntentosException.class,
-                () -> conReloj(AHORA.plusSeconds(20)).reenviar(desafio.getId()));
-
-        assertEquals(40L, ex.getSegundosParaReintentar());
-        verify(notificador, never()).enviarCodigoVerificacion(anyString(), anyString(), any());
-    }
-
-    @Test
-    void reenviar_generaUnCodigoNuevoYElAnteriorDejaDeServir() {
-        CodigoVerificacion desafio = desafio("123456");
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-        when(usuarioRepository.findById(20)).thenReturn(Optional.of(usuario()));
-        when(generador.generar()).thenReturn("654321");
-        Instant despues = AHORA.plusSeconds(90);
-
-        DesafioVerificacionResponse response = conReloj(despues).reenviar(desafio.getId());
-
-        assertTrue(passwordEncoder.matches("654321", desafio.getCodigoHash()));
-        assertFalse(passwordEncoder.matches("123456", desafio.getCodigoHash()));
-        assertEquals(1, desafio.getReenvios());
-        assertEquals(OffsetDateTime.ofInstant(despues, ZoneOffset.UTC).plusMinutes(5), desafio.getFechaExpiracion());
-        verify(notificador).enviarCodigoVerificacion(CORREO, "654321", Duration.ofMinutes(5));
-        assertNotNull(response.getDesafioId());
-    }
-
-    @Test
-    void reenviar_superaElLimite_pideIniciarSesionDeNuevo() {
-        CodigoVerificacion desafio = desafio("123456");
-        desafio.setReenvios((short) 3);
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-
-        CodigoVerificacionException ex = assertThrows(CodigoVerificacionException.class,
-                () -> conReloj(AHORA.plusSeconds(90)).reenviar(desafio.getId()));
-
-        assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getHttpStatus());
-    }
-
-    @Test
-    void reenviar_codigoExpirado_permiteSolicitarUnoNuevo() {
-        CodigoVerificacion desafio = desafio("123456");
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-        when(usuarioRepository.findById(20)).thenReturn(Optional.of(usuario()));
-        when(generador.generar()).thenReturn("777777");
-
-        conReloj(AHORA.plus(Duration.ofMinutes(10))).reenviar(desafio.getId());
-
-        assertTrue(passwordEncoder.matches("777777", desafio.getCodigoHash()));
-    }
-
-    @Test
-    void reenviar_desafioDeMasDe30Minutos_yaNoSeRenueva() {
-        CodigoVerificacion desafio = desafio("123456");
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-
-        CodigoVerificacionException ex = assertThrows(CodigoVerificacionException.class,
-                () -> conReloj(AHORA.plus(Duration.ofMinutes(31))).reenviar(desafio.getId()));
-
-        assertEquals(HttpStatus.GONE, ex.getHttpStatus());
-    }
-
-    @Test
-    void reenviar_desafioYaUsado_esRechazado() {
-        CodigoVerificacion desafio = desafio("123456");
-        desafio.setFechaUso(AHORA_ODT);
-        when(codigoRepository.bloquear(desafio.getId())).thenReturn(Optional.of(desafio));
-
-        assertThrows(CodigoVerificacionException.class, () -> service.reenviar(desafio.getId()));
-    }
-
-    @Test
-    void enmascarar_ocultaElCorreo() {
-        assertEquals("ma***@mail.com", VerificacionCodigoServiceImpl.enmascarar("maria@mail.com"));
-        assertEquals("a***@mail.com", VerificacionCodigoServiceImpl.enmascarar("a@mail.com"));
-        assertEquals("***", VerificacionCodigoServiceImpl.enmascarar("sin-arroba"));
-    }
-
-    // ================================================================ Utilidades
-
-    private CodigoVerificacion desafio(String codigo) {
-        CodigoVerificacion desafio = new CodigoVerificacion();
-        desafio.setId(UUID.randomUUID());
-        desafio.setUsuarioId(20);
-        desafio.setPlataforma(Plataforma.MOVIL);
-        desafio.setCodigoHash(passwordEncoder.encode(codigo));
-        desafio.setFechaCreacion(AHORA_ODT);
-        desafio.setFechaEnvio(AHORA_ODT);
-        desafio.setFechaExpiracion(AHORA_ODT.plusMinutes(5));
-        return desafio;
+        service = new VerificacionCodigoServiceImpl(codigoRepository, autenticadorService,
+                new ConfiguracionVerificacion(Duration.ofMinutes(5), 3), Clock.fixed(AHORA, ZoneOffset.UTC));
     }
 
     private static Usuario usuario() {
-        Usuario usuario = new Usuario();
-        usuario.setId(20);
-        usuario.setCorreo(CORREO);
-        return usuario;
+        Usuario u = new Usuario();
+        u.setId(5);
+        u.setCorreo("jose@mail.com");
+        return u;
+    }
+
+    private static CodigoVerificacion desafio() {
+        CodigoVerificacion d = new CodigoVerificacion();
+        d.setId(UUID.randomUUID());
+        d.setUsuarioId(5);
+        d.setFechaExpiracion(OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC).plusMinutes(5));
+        return d;
+    }
+
+    @Test
+    void crearDesafio_conAutenticadorActivo_soloPideElCodigo() {
+        when(autenticadorService.vinculacionPendiente(any())).thenReturn(Optional.empty());
+
+        DesafioVerificacionResponse r = service.crearDesafio(usuario(), Plataforma.MOVIL, "disp", true);
+
+        ArgumentCaptor<CodigoVerificacion> guardado = ArgumentCaptor.forClass(CodigoVerificacion.class);
+        verify(codigoRepository).save(guardado.capture());
+        assertNull(guardado.getValue().getCodigoHash());
+        assertTrue(guardado.getValue().isCerrarSesionAnterior());
+        assertEquals(300, r.getExpiraEnSegundos());
+        assertFalse(r.isRequiereVinculacion());
+        assertNull(r.getOtpauthUri());
+        assertEquals(VerificacionCodigoServiceImpl.MENSAJE_CODIGO, r.getMensaje());
+    }
+
+    @Test
+    void crearDesafio_sinVincular_incluyeQrYClave() {
+        when(autenticadorService.vinculacionPendiente(any())).thenReturn(Optional.of(
+                new AutenticadorService.Vinculacion("otpauth://totp/x", "ABCD EFGH")));
+
+        DesafioVerificacionResponse r = service.crearDesafio(usuario(), Plataforma.WEB, null, false);
+
+        assertTrue(r.isRequiereVinculacion());
+        assertEquals("otpauth://totp/x", r.getOtpauthUri());
+        assertEquals("ABCD EFGH", r.getClaveManual());
+    }
+
+    @Test
+    void validar_codigoCorrecto_marcaElDesafioComoUsado() {
+        CodigoVerificacion d = desafio();
+        when(codigoRepository.bloquear(d.getId())).thenReturn(Optional.of(d));
+
+        service.validar(d.getId(), "123456");
+
+        verify(autenticadorService).verificar(5, "123456");
+        assertNotNull(d.getFechaUso());
+    }
+
+    @Test
+    void validar_codigoIncorrecto_cuentaIntentosYBloqueaAlTercero() {
+        CodigoVerificacion d = desafio();
+        when(codigoRepository.bloquear(d.getId())).thenReturn(Optional.of(d));
+        doThrow(new CodigoVerificacionException("El codigo de Google Authenticator es incorrecto", HttpStatus.BAD_REQUEST))
+                .when(autenticadorService).verificar(5, "000000");
+
+        CodigoVerificacionException primero = assertThrows(CodigoVerificacionException.class,
+                () -> service.validar(d.getId(), "000000"));
+        assertTrue(primero.getMessage().contains("Te quedan 2 intentos"), primero.getMessage());
+        assertThrows(CodigoVerificacionException.class, () -> service.validar(d.getId(), "000000"));
+        CodigoVerificacionException tercero = assertThrows(CodigoVerificacionException.class,
+                () -> service.validar(d.getId(), "000000"));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, tercero.getHttpStatus());
+
+        CodigoVerificacionException bloqueado = assertThrows(CodigoVerificacionException.class,
+                () -> service.validar(d.getId(), "123456"));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, bloqueado.getHttpStatus());
+        assertNull(d.getFechaUso());
+    }
+
+    @Test
+    void validar_desafioUsadoExpiradoOInexistente() {
+        CodigoVerificacion usado = desafio();
+        usado.setFechaUso(OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC));
+        when(codigoRepository.bloquear(usado.getId())).thenReturn(Optional.of(usado));
+        assertEquals(HttpStatus.GONE, assertThrows(CodigoVerificacionException.class,
+                () -> service.validar(usado.getId(), "123456")).getHttpStatus());
+
+        CodigoVerificacion expirado = desafio();
+        expirado.setFechaExpiracion(OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC).minusSeconds(1));
+        when(codigoRepository.bloquear(expirado.getId())).thenReturn(Optional.of(expirado));
+        assertEquals(HttpStatus.GONE, assertThrows(CodigoVerificacionException.class,
+                () -> service.validar(expirado.getId(), "123456")).getHttpStatus());
+
+        UUID inexistente = UUID.randomUUID();
+        when(codigoRepository.bloquear(inexistente)).thenReturn(Optional.empty());
+        assertThrows(CodigoVerificacionException.class, () -> service.validar(inexistente, "123456"));
+        verify(autenticadorService, never()).verificar(any(), any());
+    }
+
+    @Test
+    void validar_sinAutenticadorVinculado_noCuentaComoIntento() {
+        CodigoVerificacion d = desafio();
+        when(codigoRepository.bloquear(d.getId())).thenReturn(Optional.of(d));
+        doThrow(new CodigoVerificacionException("Primero vincula", HttpStatus.CONFLICT))
+                .when(autenticadorService).verificar(5, "123456");
+
+        assertEquals(HttpStatus.CONFLICT, assertThrows(CodigoVerificacionException.class,
+                () -> service.validar(d.getId(), "123456")).getHttpStatus());
+        assertEquals(0, d.getIntentosFallidos());
     }
 }

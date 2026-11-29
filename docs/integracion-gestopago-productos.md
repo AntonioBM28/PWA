@@ -1,3 +1,7 @@
+> **Obsoleto.** La descarga del catalogo desde GestoPago (`getProductList.do`) se retiro: la API ya no
+> consulta ese endpoint. El catalogo se lee solo de MongoDB (`cat_products`) y las imagenes de cada
+> servicio se siguen tomando de GestoPago. Este documento se conserva como referencia historica.
+
 # Integración GestoPago – Catálogo de productos
 
 Swagger: `http://localhost:8080/swagger-ui/index.html` → `GET /productos`.

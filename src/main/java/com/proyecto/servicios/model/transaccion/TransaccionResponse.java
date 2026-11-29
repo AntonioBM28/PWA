@@ -26,8 +26,15 @@ public class TransaccionResponse extends GenericResponse {
     private String numeroAutorizacion;
     private String pin;
     private String folio;
+    /** Leyenda que devuelve GestoPago al aprobar la operacion. */
     private String leyenda;
     private OffsetDateTime fechaCreacion;
+
+    /** true si es la respuesta original de una compra ya hecha (reintento con la misma Idempotency-Key). */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean repetida;
+    /** Leyenda del producto del catalogo (se muestra siempre en el ticket). */
+    private String leyendaProducto;
 
     // ----- Datos para el ticket -----
     /** Motivo legible del resultado (por ejemplo, por que se rechazo). */

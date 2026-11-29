@@ -10,6 +10,7 @@ import com.proyecto.servicios.model.transaccion.TransaccionResponse;
 import com.proyecto.servicios.security.Permisos;
 import com.proyecto.servicios.service.transaccion.AutorizacionTransaccionService;
 import com.proyecto.servicios.service.transaccion.OperacionService;
+import com.proyecto.servicios.service.transaccion.TicketCorreoService;
 import com.proyecto.servicios.service.transaccion.TransaccionService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -24,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Transacciones con GestoPago. La cuenta, el producto y el id de la transaccion se reciben en el
+ * Compras de productos y pagos de servicios. La cuenta, el producto y el id de la transaccion se reciben en el
  * cuerpo JSON. Idempotency-Key viaja en un header porque es metadato de la peticion (evita cobrar
  * dos veces si el cliente reintenta), no un dato de la operacion.
  */
@@ -34,12 +35,15 @@ public class TransaccionController {
     private final TransaccionService transaccionService;
     private final OperacionService operacionService;
     private final AutorizacionTransaccionService autorizacionService;
+    private final TicketCorreoService ticketCorreoService;
 
     public TransaccionController(TransaccionService transaccionService, OperacionService operacionService,
-                                 AutorizacionTransaccionService autorizacionService) {
+                                 AutorizacionTransaccionService autorizacionService,
+                                 TicketCorreoService ticketCorreoService) {
         this.transaccionService = transaccionService;
         this.operacionService = operacionService;
         this.autorizacionService = autorizacionService;
+        this.ticketCorreoService = ticketCorreoService;
     }
 
     @Operation(summary = "Historial de operaciones",
@@ -56,8 +60,7 @@ public class TransaccionController {
 
     @Operation(summary = "Confirmar una compra con el NIP (paso 1 de 2)",
             description = "Solo CLIENTE, con una cuenta propia. Valida el producto, el monto y el NIP, y devuelve el "
-                    + "token dinamico de 8 digitos que la app usa automaticamente (no lo muestra); vence en 60 segundos "
-                    + "y solo sirve para esa operacion")
+                    + "autorizacionId, que vence en 3 minutos y solo sirve para esa operacion")
     @PreAuthorize(Permisos.CLIENTE_DUENO_DE_LA_CUENTA)
     @PostMapping(value = "/transacciones/autorizacion", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
@@ -66,10 +69,11 @@ public class TransaccionController {
         return ResponseEntity.ok(autorizacionService.autorizar(request, authentication));
     }
 
-    @Operation(summary = "Comprar un producto o pagar un servicio con GestoPago (paso 2 de 2)",
-            description = "Requiere Idempotency-Key y el token dinamico del paso 1. Solo CLIENTE con una cuenta propia; "
+    @Operation(summary = "Comprar un producto o pagar un servicio (paso 2 de 2)",
+            description = "Requiere Idempotency-Key, el autorizacionId del paso 1 y el codigo de Google Authenticator. "
+                    + "Solo CLIENTE con una cuenta propia; "
                     + "el UPC se genera internamente. Una operacion rechazada responde 200 con estado RECHAZADA y los "
-                    + "datos del ticket")
+                    + "datos del ticket. El ticket tambien se envia al correo del cliente")
     @PreAuthorize(Permisos.CLIENTE_DUENO_DE_LA_CUENTA)
     @PostMapping(value = "/transacciones", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
@@ -80,6 +84,10 @@ public class TransaccionController {
         autorizacionService.consumir(request, idempotencyKey, authentication);
         TransaccionResponse response = transaccionService.comprar(request.getNumeroCuenta(), idempotencyKey, request,
                 authentication);
+        // El ticket se manda al correo del cliente en segundo plano; un reintento no lo vuelve a mandar
+        if (!response.isRepetida()) {
+            ticketCorreoService.enviar(response.getId());
+        }
         HttpStatus status = switch (response.getEstado()) {
             case APROBADA -> HttpStatus.CREATED;
             case RECHAZADA -> HttpStatus.OK;

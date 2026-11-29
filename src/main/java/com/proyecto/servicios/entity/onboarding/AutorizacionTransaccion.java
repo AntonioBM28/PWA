@@ -26,7 +26,7 @@ public class AutorizacionTransaccion {
     @Column(name = "huella_solicitud", nullable = false, length = 64, updatable = false)
     private String huellaSolicitud;
 
-    @Column(name = "token_hash", nullable = false, length = 60, updatable = false)
+    @Column(name = "token_hash", length = 60, updatable = false)
     private String tokenHash;
 
     @Column(name = "intentos_fallidos", nullable = false)

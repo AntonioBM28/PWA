@@ -27,6 +27,10 @@ public class OperacionResponse {
     private String imagenUrl;
     /** Telefono o referencia enmascarada. */
     private String referencia;
+    /** Leyenda que devuelve GestoPago al aprobar la operacion. */
+    private String leyenda;
+    /** Leyenda del producto del catalogo al momento de comprar. */
+    private String leyendaProducto;
     private String numeroCuenta;
     private String numeroAutorizacion;
     private String folio;
