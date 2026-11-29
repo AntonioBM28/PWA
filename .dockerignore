@@ -13,3 +13,4 @@ pruebas
 *.log
 Dockerfile
 .dockerignore
+config
