@@ -5,13 +5,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.time.Duration;
 
 /**
- * Reglas del codigo de verificacion (onboarding.verificacion.* en application.properties).
+ * Reglas del segundo factor del inicio de sesion (onboarding.verificacion.* en application.properties).
  *
- * @param vigencia      tiempo que el codigo es valido
- * @param maxIntentos   codigos incorrectos permitidos por desafio antes de invalidarlo
- * @param maxReenvios   veces que se puede pedir un codigo nuevo para el mismo desafio
- * @param esperaReenvio tiempo minimo entre dos envios
+ * @param vigencia    tiempo para escribir el codigo de Google Authenticator
+ * @param maxIntentos codigos incorrectos permitidos por desafio antes de invalidarlo
  */
 @ConfigurationProperties(prefix = "onboarding.verificacion")
-public record ConfiguracionVerificacion(Duration vigencia, int maxIntentos, int maxReenvios, Duration esperaReenvio) {
+public record ConfiguracionVerificacion(Duration vigencia, int maxIntentos) {
 }

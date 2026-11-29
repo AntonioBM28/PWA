@@ -23,7 +23,7 @@ public class OpenApi {
         return new OpenAPI()
                 .info(new Info()
                         .title("Servicios Proyecto")
-                        .description("Onboarding de clientes personas fisicas y catalogo de productos GestoPago")
+                        .description("Onboarding de clientes, catalogo de productos y compras de servicios")
                         .version("1.0"))
                 .components(new Components().addSecuritySchemes(ESQUEMA_SEGURIDAD, new SecurityScheme()
                         .type(SecurityScheme.Type.HTTP)

@@ -1,6 +1,7 @@
 package com.proyecto.servicios.service.transaccion;
 
 import com.proyecto.servicios.entity.onboarding.AutorizacionTransaccion;
+import com.proyecto.servicios.exception.CodigoVerificacionException;
 import com.proyecto.servicios.exception.NipException;
 import com.proyecto.servicios.exception.TransaccionException;
 import com.proyecto.servicios.model.transaccion.AutorizacionTransaccionRequest;
@@ -8,6 +9,7 @@ import com.proyecto.servicios.model.transaccion.AutorizacionTransaccionResponse;
 import com.proyecto.servicios.model.transaccion.CrearTransaccionRequest;
 import com.proyecto.servicios.model.transaccion.DatosCompra;
 import com.proyecto.servicios.repositorys.onboarding.AutorizacionTransaccionRepository;
+import com.proyecto.servicios.service.AutenticadorService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,8 +18,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
@@ -33,8 +33,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -48,7 +48,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class AutorizacionTransaccionServiceTest {
 
-    private static final Instant AHORA = Instant.parse("2026-11-27T18:00:00Z");
+    private static final Instant AHORA = Instant.parse("2026-11-28T18:00:00Z");
 
     @Mock
     private AutorizacionTransaccionRepository repository;
@@ -56,8 +56,9 @@ class AutorizacionTransaccionServiceTest {
     private NipService nipService;
     @Mock
     private TransaccionService transaccionService;
+    @Mock
+    private AutenticadorService autenticadorService;
 
-    private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private AutorizacionTransaccionService service;
     private final JwtAuthenticationToken auth = new JwtAuthenticationToken(
             Jwt.withTokenValue("jwt").header("alg", "HS256").subject("5").claim("clienteId", 7).build(),
@@ -65,8 +66,8 @@ class AutorizacionTransaccionServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AutorizacionTransaccionService(repository, nipService, transaccionService, encoder,
-                Clock.fixed(AHORA, ZoneOffset.UTC), Duration.ofSeconds(60));
+        service = new AutorizacionTransaccionService(repository, nipService, transaccionService, autenticadorService,
+                Clock.fixed(AHORA, ZoneOffset.UTC), Duration.ofMinutes(3));
     }
 
     private static <T extends DatosCompra> T datos(T request) {
@@ -79,7 +80,7 @@ class AutorizacionTransaccionServiceTest {
     }
 
     @Test
-    void autorizar_validaCompraYNipYEmiteTokenDe8DigitosDe60Segundos() {
+    void autorizar_validaCompraYNip_yCreaLaAutorizacionDe3Minutos() {
         AutorizacionTransaccionRequest request = datos(new AutorizacionTransaccionRequest());
         request.setNip("2580");
         when(transaccionService.huella(eq("1000000009"), any())).thenReturn("huella-1");
@@ -88,14 +89,13 @@ class AutorizacionTransaccionServiceTest {
 
         verify(transaccionService).validarCompra(request);
         verify(nipService).verificar(5, "2580");
-        assertTrue(response.getTokenDinamico().matches("^[0-9]{8}$"));
-        assertEquals(60, response.getVigenciaSegundos());
-        assertEquals(OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC).plusSeconds(60), response.getExpiraEn());
+        assertEquals(180, response.getVigenciaSegundos());
+        assertEquals(OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC).plusMinutes(3), response.getExpiraEn());
         ArgumentCaptor<AutorizacionTransaccion> guardada = ArgumentCaptor.forClass(AutorizacionTransaccion.class);
         verify(repository).save(guardada.capture());
         assertEquals("huella-1", guardada.getValue().getHuellaSolicitud());
-        assertNotEquals(response.getTokenDinamico(), guardada.getValue().getTokenHash());
-        assertTrue(encoder.matches(response.getTokenDinamico(), guardada.getValue().getTokenHash()));
+        assertEquals(response.getAutorizacionId(), guardada.getValue().getId());
+        assertNull(guardada.getValue().getTokenHash());
     }
 
     @Test
@@ -110,70 +110,78 @@ class AutorizacionTransaccionServiceTest {
         verify(repository, never()).save(any());
     }
 
-    private AutorizacionTransaccion autorizacion(String token, OffsetDateTime expira) {
+    private AutorizacionTransaccion autorizacion(OffsetDateTime expira) {
         AutorizacionTransaccion a = new AutorizacionTransaccion();
         a.setId(UUID.randomUUID());
         a.setUsuarioId(5);
         a.setHuellaSolicitud("huella-1");
-        a.setTokenHash(encoder.encode(token));
         a.setFechaExpiracion(expira);
         return a;
     }
 
-    private CrearTransaccionRequest compra(AutorizacionTransaccion a, String token) {
+    private CrearTransaccionRequest compra(AutorizacionTransaccion a, String codigo) {
         CrearTransaccionRequest request = datos(new CrearTransaccionRequest());
         request.setAutorizacionId(a.getId());
-        request.setTokenDinamico(token);
+        request.setCodigoAutenticador(codigo);
         return request;
     }
 
+    private OffsetDateTime enSegundos(int segundos) {
+        return OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC).plusSeconds(segundos);
+    }
+
     @Test
-    void consumir_tokenCorrecto_unSoloUso() {
-        AutorizacionTransaccion a = autorizacion("48213907", OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC).plusSeconds(30));
+    void consumir_codigoDeGoogleAuthenticatorCorrecto_unSoloUso() {
+        AutorizacionTransaccion a = autorizacion(enSegundos(60));
         when(repository.bloquear(a.getId())).thenReturn(Optional.of(a));
         when(transaccionService.huella(eq("1000000009"), any())).thenReturn("huella-1");
 
-        service.consumir(compra(a, "48213907"), "idem-1234", auth);
+        service.consumir(compra(a, "123456"), "idem-1234", auth);
 
+        verify(autenticadorService).verificar(5, "123456");
         assertNotNull(a.getFechaUso());
-        // Reintento de la misma compra (misma Idempotency-Key): permitido
-        assertDoesNotThrow(() -> service.consumir(compra(a, "48213907"), "idem-1234", auth));
-        // Otra compra con el mismo token: rechazada
-        NipException e = assertThrows(NipException.class,
-                () -> service.consumir(compra(a, "48213907"), "idem-otra", auth));
+        // Reintento de la misma compra (misma Idempotency-Key): permitido sin volver a validar
+        assertDoesNotThrow(() -> service.consumir(compra(a, "123456"), "idem-1234", auth));
+        // Otra compra con la misma autorizacion: rechazada
+        NipException e = assertThrows(NipException.class, () -> service.consumir(compra(a, "123456"), "idem-otra", auth));
         assertEquals(HttpStatus.GONE, e.getHttpStatus());
     }
 
     @Test
-    void consumir_tokenExpirado() {
-        AutorizacionTransaccion a = autorizacion("48213907", OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC).minusSeconds(1));
-        when(repository.bloquear(a.getId())).thenReturn(Optional.of(a));
-
-        NipException e = assertThrows(NipException.class, () -> service.consumir(compra(a, "48213907"), "idem-1234", auth));
-        assertTrue(e.getMessage().contains("expiro"));
-    }
-
-    @Test
-    void consumir_datosDistintosALosAutorizados() {
-        AutorizacionTransaccion a = autorizacion("48213907", OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC).plusSeconds(30));
-        when(repository.bloquear(a.getId())).thenReturn(Optional.of(a));
-        when(transaccionService.huella(eq("1000000009"), any())).thenReturn("otra-huella");
-
-        NipException e = assertThrows(NipException.class, () -> service.consumir(compra(a, "48213907"), "idem-1234", auth));
-        assertEquals(HttpStatus.CONFLICT, e.getHttpStatus());
-    }
-
-    @Test
-    void consumir_tokenIncorrectoCuentaIntentos_yNoSirveDeOtroUsuario() {
-        AutorizacionTransaccion a = autorizacion("48213907", OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC).plusSeconds(30));
+    void consumir_codigoIncorrecto_cuentaIntentosYAlTerceroPideNipDeNuevo() {
+        AutorizacionTransaccion a = autorizacion(enSegundos(60));
         when(repository.bloquear(a.getId())).thenReturn(Optional.of(a));
         when(transaccionService.huella(eq("1000000009"), any())).thenReturn("huella-1");
+        doThrow(new CodigoVerificacionException("El codigo de Google Authenticator es incorrecto", HttpStatus.BAD_REQUEST))
+                .when(autenticadorService).verificar(5, "000000");
 
-        assertThrows(NipException.class, () -> service.consumir(compra(a, "00000000"), "idem-1234", auth));
-        assertEquals(1, a.getIntentosFallidos());
+        NipException primero = assertThrows(NipException.class, () -> service.consumir(compra(a, "000000"), "k-12345678", auth));
+        assertEquals(HttpStatus.BAD_REQUEST, primero.getHttpStatus());
+        assertTrue(primero.getMessage().contains("Te quedan 2 intentos"), primero.getMessage());
+        assertThrows(NipException.class, () -> service.consumir(compra(a, "000000"), "k-12345678", auth));
+        NipException tercero = assertThrows(NipException.class, () -> service.consumir(compra(a, "000000"), "k-12345678", auth));
+        assertEquals(HttpStatus.GONE, tercero.getHttpStatus());
+        assertNull(a.getFechaUso());
+    }
 
-        a.setUsuarioId(99);
-        NipException e = assertThrows(NipException.class, () -> service.consumir(compra(a, "48213907"), "idem-1234", auth));
-        assertEquals(HttpStatus.GONE, e.getHttpStatus());
+    @Test
+    void consumir_expiradaODatosDistintosODeOtroUsuario() {
+        AutorizacionTransaccion expirada = autorizacion(enSegundos(-1));
+        when(repository.bloquear(expirada.getId())).thenReturn(Optional.of(expirada));
+        assertTrue(assertThrows(NipException.class, () -> service.consumir(compra(expirada, "123456"), "k-12345678", auth))
+                .getMessage().contains("termino"));
+
+        AutorizacionTransaccion otraHuella = autorizacion(enSegundos(60));
+        when(repository.bloquear(otraHuella.getId())).thenReturn(Optional.of(otraHuella));
+        when(transaccionService.huella(eq("1000000009"), any())).thenReturn("otra");
+        assertEquals(HttpStatus.CONFLICT, assertThrows(NipException.class,
+                () -> service.consumir(compra(otraHuella, "123456"), "k-12345678", auth)).getHttpStatus());
+
+        AutorizacionTransaccion ajena = autorizacion(enSegundos(60));
+        ajena.setUsuarioId(99);
+        when(repository.bloquear(ajena.getId())).thenReturn(Optional.of(ajena));
+        assertEquals(HttpStatus.GONE, assertThrows(NipException.class,
+                () -> service.consumir(compra(ajena, "123456"), "k-12345678", auth)).getHttpStatus());
+        verify(autenticadorService, never()).verificar(any(), any());
     }
 }

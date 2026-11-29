@@ -60,7 +60,7 @@ public class OperacionService {
     public OperacionService(TransaccionRepository transaccionRepository,
                             CuentaRepository cuentaRepository,
                             ClienteRepository clienteRepository,
-                            @Value("${gestopago.transacciones.zona-horaria:America/Mexico_City}") String zonaHoraria,
+                            @Value("${onboarding.zona-horaria:America/Mexico_City}") String zonaHoraria,
                             @Value("${gestopago.imagenes.url-base:" + ProductoServiceImpl.URL_IMAGENES_DEFAULT + "}")
                             String urlImagenes) {
         this.transaccionRepository = transaccionRepository;
@@ -127,6 +127,8 @@ public class OperacionService {
         o.setServicio(tx.getServicio());
         o.setImagenUrl(tx.getIdServicio() == null ? null : urlImagenes + tx.getIdServicio() + ".png");
         o.setReferencia(tx.getReferencia());
+        o.setLeyenda(tx.getLeyenda());
+        o.setLeyendaProducto(tx.getLeyendaProducto());
         o.setNumeroCuenta(numeroCuenta);
         o.setNumeroAutorizacion(tx.getNumeroAutorizacion());
         o.setFolio(tx.getFolio());

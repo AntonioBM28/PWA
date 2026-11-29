@@ -13,7 +13,6 @@ import com.proyecto.servicios.exception.UsuarioInactivoException;
 import com.proyecto.servicios.exception.UsuarioNoEncontradoException;
 import com.proyecto.servicios.model.onboarding.DesafioVerificacionResponse;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
-import com.proyecto.servicios.model.onboarding.ReenviarCodigoRequest;
 import com.proyecto.servicios.model.onboarding.SesionResponse;
 import com.proyecto.servicios.model.onboarding.VerificarCodigoRequest;
 import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
@@ -91,7 +90,7 @@ class AuthServiceImplTest {
         Usuario usuario = usuario(true);
         DesafioVerificacionResponse desafio = new DesafioVerificacionResponse();
         when(usuarioRepository.findByCorreo(CORREO)).thenReturn(Optional.of(usuario));
-        when(verificacionService.crearYEnviar(usuario, Plataforma.WEB, DISPOSITIVO, false)).thenReturn(desafio);
+        when(verificacionService.crearDesafio(usuario, Plataforma.WEB, DISPOSITIVO, false)).thenReturn(desafio);
         LoginRequest request = login(PASSWORD);
         request.setPlataforma(Plataforma.WEB);
 
@@ -109,7 +108,7 @@ class AuthServiceImplTest {
 
         service.iniciarSesion(request);
 
-        verify(verificacionService).crearYEnviar(usuario, Plataforma.MOVIL, DISPOSITIVO, false);
+        verify(verificacionService).crearDesafio(usuario, Plataforma.MOVIL, DISPOSITIVO, false);
     }
 
     @Test
@@ -133,7 +132,7 @@ class AuthServiceImplTest {
                 () -> service.iniciarSesion(login(PASSWORD)));
 
         assertEquals(HttpStatus.CONFLICT, ex.getHttpStatus());
-        verify(verificacionService, never()).crearYEnviar(any(), any(), any(), anyBoolean());
+        verify(verificacionService, never()).crearDesafio(any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -146,7 +145,7 @@ class AuthServiceImplTest {
         service.iniciarSesion(request);
 
         verify(sesionService).validarDisponible(20, DISPOSITIVO, true);
-        verify(verificacionService).crearYEnviar(usuario, Plataforma.MOVIL, DISPOSITIVO, true);
+        verify(verificacionService).crearDesafio(usuario, Plataforma.MOVIL, DISPOSITIVO, true);
     }
 
     @Test
@@ -159,7 +158,7 @@ class AuthServiceImplTest {
         // Mismo estatus y mensaje que una contrasena incorrecta: no revela que el correo no existe
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getHttpStatus());
         assertEquals(new CredencialesInvalidasException().getMessage(), ex.getMessage());
-        verify(verificacionService, never()).crearYEnviar(any(), any(), any(), anyBoolean());
+        verify(verificacionService, never()).crearDesafio(any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -170,7 +169,7 @@ class AuthServiceImplTest {
                 () -> service.iniciarSesion(login("Otra#2026")));
 
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getHttpStatus());
-        verify(verificacionService, never()).crearYEnviar(any(), any(), any(), anyBoolean());
+        verify(verificacionService, never()).crearDesafio(any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -181,7 +180,7 @@ class AuthServiceImplTest {
                 () -> service.iniciarSesion(login(PASSWORD)));
 
         assertEquals(HttpStatus.FORBIDDEN, ex.getHttpStatus());
-        verify(verificacionService, never()).crearYEnviar(any(), any(), any(), anyBoolean());
+        verify(verificacionService, never()).crearDesafio(any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -300,17 +299,6 @@ class AuthServiceImplTest {
     }
 
     // ================================================================ Reenvio, consulta y cierre
-
-    @Test
-    void reenviarCodigo_delegaEnElServicioDeVerificacion() {
-        UUID id = UUID.randomUUID();
-        DesafioVerificacionResponse desafio = new DesafioVerificacionResponse();
-        when(verificacionService.reenviar(id)).thenReturn(desafio);
-        ReenviarCodigoRequest request = new ReenviarCodigoRequest();
-        request.setDesafioId(id);
-
-        assertSame(desafio, service.reenviarCodigo(request));
-    }
 
     @Test
     void consultarSesion_devuelveDatosDelTokenYRolDeLaBaseDeDatos() {

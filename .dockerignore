@@ -1,0 +1,15 @@
+# Solo se necesitan gradle, build.gradle, settings.gradle y src
+.git
+.gradle
+.idea
+.vscode
+.sonar
+.scannerwork
+build
+out
+docs
+pruebas
+*.iml
+*.log
+Dockerfile
+.dockerignore
