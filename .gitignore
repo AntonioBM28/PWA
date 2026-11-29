@@ -41,3 +41,5 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+### Configuracion local con secretos (Spring Boot la carga desde ./config); nunca se sube ###
+/config/
