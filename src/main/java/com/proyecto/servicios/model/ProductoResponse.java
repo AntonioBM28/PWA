@@ -1,5 +1,6 @@
 package com.proyecto.servicios.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -23,4 +24,7 @@ public class ProductoResponse {
     private String leyenda;
     /** Imagen del servicio publicada por GestoPago (algunos servicios no tienen imagen). */
     private String imagenUrl;
+    /** Solo en GET /productos/populares: solicitudes de compra en el periodo (0 = destacado del catalogo). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long solicitudes;
 }

@@ -26,7 +26,7 @@ public final class ClienteRequestFixture {
         request.setCorreo("jose@mail.com");
         request.setTelefonoMovil("5512345678");
         request.setTelefonoAlternativo("5587654321");
-        request.setOcupacion(Ocupacion.EMPLEADO_SECTOR_PRIVADO);
+        request.setOcupacion(Ocupacion.INGENIERO_SISTEMAS);
         request.setEmpresa("ACME");
         request.setRangoIngresoMensual(RangoIngresoMensual.DE_20001_A_35000);
         request.setPassword("Segura#2026");
